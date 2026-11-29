@@ -204,3 +204,130 @@ button,a,input,select,label{touch-action:manipulation}
   .orders-table td.empty-state{display:block}
 }
 @keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+
+/* ===== Refinamento visual v3 — tamanhos, botões e detalhes (computador + telemóvel). Só acrescenta; não mexe no JS nem na estrutura ===== */
+/* — Comum a todos os tamanhos: suavidade e feedback — */
+.btn,.action-btn,.sidebar nav button,.chip button,.stat-card,.wa-var,.modal-close{transition:background-color .15s,border-color .15s,box-shadow .15s,transform .1s,color .15s}
+.field input,.field select,.field textarea,.table-toolbar input,.table-toolbar select{transition:border-color .15s,box-shadow .15s}
+.field input:focus,.field select:focus,.field textarea:focus,.table-toolbar input:focus,.table-toolbar select:focus{border-color:var(--purple);box-shadow:0 0 0 3px #a78bfa33}
+.btn-primary{box-shadow:0 2px 8px #6d28d93d}
+.btn-outline:hover{border-color:var(--lav);color:var(--purple)}
+.btn-danger:hover{background:#ffe4e7}
+.action-btn:hover{background:#e8def9}
+.action-btn.danger:hover{background:#ffe1e4}
+.action-btn.wa-btn:hover,.action-btn.done-btn:hover,.action-btn.sent:hover{background:#d9f2e4}
+.table-wrap{scrollbar-width:thin;scrollbar-color:#d8cdea transparent}
+.table-wrap::-webkit-scrollbar{height:8px}.table-wrap::-webkit-scrollbar-thumb{background:#d8cdea;border-radius:8px}
+.stat-card,.panel,.table-panel,.setting-card{box-shadow:0 1px 2px #20102d0d}
+.status{letter-spacing:.2px}
+.status.pending::before,.status.confirmed::before,.status.delivered::before,.status.processing::before,.status.distribution::before,.status.cancelled::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.modal-close:hover{background:#eae3f4}
+.login-card{box-shadow:0 24px 80px #31175a22}
+
+/* — Computador / tablet (701px para cima) — */
+@media (min-width:701px){
+  .sidebar{width:260px;padding:28px 16px 22px}
+  .admin-main{margin-left:260px}
+  .sidebar .brand{font-size:21px;padding:0 10px 30px}
+  .side-label{font-size:10px;padding:0 14px 12px}
+  .sidebar nav{gap:4px}
+  .sidebar nav button{padding:12px 14px;border-radius:10px;gap:13px;font-size:16px;min-height:46px}
+  .sidebar nav button span{font-size:14px;font-weight:700}
+  .sidebar nav button.active{background:#EFE7FC;color:#4b1fa6;box-shadow:inset 3px 0 0 var(--purple)}
+  .nav-count{font-size:11px;padding:3px 8px}
+  .sidebar-bottom strong{font-size:12.5px}.sidebar-bottom small{font-size:11px}
+  .admin-avatar{width:38px;height:38px}
+  .sidebar-bottom button{width:36px;height:36px;border-radius:10px;font-size:16px}.sidebar-bottom button:hover{background:#f3eefe;color:var(--purple)}
+  .admin-top{height:76px;padding:0 36px;position:sticky;top:0;z-index:3}
+  .admin-top .eyebrow{font-size:10px}
+  .admin-top h1{font-size:24px;margin:4px 0 0}
+  .store-link{font-size:13px;padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:#fff}
+  .store-link:hover{border-color:var(--lav);background:#faf7ff}
+  .view-root{padding:30px 36px 48px}
+  .page-head{margin-bottom:24px}
+  .page-head h2{font-size:24px}
+  .page-head p{font-size:13.5px;margin-top:6px}
+  .stats-grid{gap:16px;margin-bottom:22px}
+  .stat-card,.panel,.setting-card{border-radius:14px;padding:20px}
+  .table-panel{border-radius:14px}
+  .stat-card .stat-label{font-size:12px}
+  .stat-card strong{font-size:28px;margin:12px 0 5px}
+  .stat-card small{font-size:11.5px}
+  .stat-icon{width:38px;height:38px;border-radius:11px;font-size:16px}
+  .stat-card:hover{box-shadow:0 6px 18px #20102d14}
+  .panel h3,.table-panel h3,.setting-card h3{font-size:15px;margin-bottom:18px}
+  .list-row{font-size:13px;padding-bottom:12px}.list-row strong{font-size:13px}.list-row small{font-size:11.5px}
+  .bar-col small{font-size:10px}.bar-col>small:first-child{font-size:10px}
+  .bar-chart{height:210px}
+  /* tabelas */
+  th{font-size:10.5px;padding:13px 16px;letter-spacing:.7px}
+  td{font-size:13px;padding:14px 16px}td strong{font-size:13px}
+  .table-wrap tbody tr:not(.group-row):not(.flagged-dup):not(.flagged-multi):hover td{background:#faf7ff}
+  .table-wrap table{min-width:680px}
+  .table-wrap table.customers-table{min-width:1040px}
+  .table-wrap table.finance-table{min-width:820px}
+  .table-wrap table.orders-table{min-width:1680px}
+  .orders-table td.wrap-cell{max-width:280px;font-size:13px}
+  .group-row td{font-size:13px;padding:11px 16px}.group-row small{font-size:11.5px}
+  .status{font-size:10.5px;padding:6px 11px}
+  .zone-tag{font-size:11px;padding:5px 11px}
+  .qty-pill{font-size:12px;height:24px;min-width:28px}
+  .product-thumb{width:40px;height:40px;border-radius:9px}
+  .empty-state{font-size:13.5px;padding:44px}
+  /* botões */
+  .btn{font-size:13px;padding:12px 20px;border-radius:10px;min-height:44px;font-weight:700}
+  .btn:hover{transform:translateY(-1px)}.btn:active{transform:none}
+  .btn-primary:hover{box-shadow:0 6px 16px #6d28d94d}
+  .action-btn{font-size:11.5px;padding:8px 13px;border-radius:8px;margin:2px 5px 2px 0;min-height:34px}
+  .action-btn:active{transform:scale(.97)}
+  .chip{font-size:12.5px;padding:4px 5px 4px 11px}.chip button{width:22px;height:22px}
+  /* campos */
+  .field{font-size:12px;gap:8px;margin-bottom:17px}
+  .field input,.field select,.field textarea{font-size:13.5px;padding:12px 14px;border-radius:10px}
+  .field textarea{line-height:1.5}
+  .table-toolbar{padding:16px 18px;gap:12px}
+  .table-toolbar input,.table-toolbar select{font-size:13px;padding:11px 14px;border-radius:10px}
+  .table-toolbar input{min-width:240px}
+  .order-filters .tf{font-size:10px;gap:6px}
+  .order-filters .tf input,.order-filters .tf select{font-size:13px;padding:10px 12px}
+  .order-filters .tf input[type=number]{width:86px}
+  .order-filters .tf input[type=date]{width:150px}
+  .check-row{font-size:13px}
+  .sel-bar{padding:12px 18px;border-radius:0}.sel-bar strong{font-size:13.5px}
+  /* janelas */
+  .modal-shell{padding:32px;width:min(660px,calc(100vw - 30px))}
+  .modal-shell h2{font-size:22px;margin-bottom:22px}
+  .modal-close{width:34px;height:34px;font-size:20px}
+  .app-modal{border-radius:18px}
+  .detail-item{padding:14px;border-radius:10px}.detail-item small{font-size:10.5px}.detail-item strong{font-size:13px}
+  .wa-box{border-radius:12px}.wa-bubble{font-size:12.5px}.wa-warn{font-size:11.5px}.wa-preview>small{font-size:11px}
+  .wa-var{font-size:11px;padding:5px 12px}
+  .toast{font-size:13px;padding:14px 20px;border-radius:10px}
+  /* login */
+  .login-card{padding:42px;border-radius:20px}
+  .login-card h1{font-size:32px}.login-card>p{font-size:13.5px}
+  .eyebrow{font-size:10px}
+  .feedback{font-size:13px}.login-hint{font-size:11px}
+}
+@media (min-width:1500px){.view-root{max-width:1640px}}
+
+/* — Telemóvel: acertos finos por cima da camada Android — */
+@media (max-width:700px){
+  .stat-card strong{font-size:23px}
+  .stat-icon{width:34px;height:34px}
+  .btn-block{min-height:52px}
+  .login-card{border-radius:22px}
+  .login-card h1{font-size:28px}.login-card>p{font-size:14px}
+  .feedback,.login-hint{font-size:13px}
+  .eyebrow{font-size:11px}
+  .bar-col small,.bar-col>small:first-child{font-size:10px}
+  .page-head p{line-height:1.45}
+  .sel-bar strong{font-size:14px}
+  .action-btn.danger{flex:0 0 auto}
+}
+/* acertos: texto dos botões centrado e sombra do menu só quando aberto */
+.btn{align-items:center}
+@media (max-width:700px){
+  .sidebar{box-shadow:none}
+  .sidebar.open{box-shadow:0 0 40px #20102d44}
+}
