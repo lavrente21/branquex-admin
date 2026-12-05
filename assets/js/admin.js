@@ -1,6 +1,6 @@
 import { supabase } from './supabase-config.js';
 
-let current = 'dashboard', toastTimer, appState = { products: [], orders: [], movements: [], municipalities: [], districts: [], payments: [], expenses: [], settings: {} };
+let current = 'dashboard', toastTimer, appState = { products: [], orders: [], movements: [], municipalities: [], payments: [], expenses: [], settings: {} };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,28 +50,25 @@ $('#login-form').addEventListener('submit', async e => {
 $('#logout-btn').addEventListener('click', async () => { await supabase.auth.signOut(); showLogin(); });
 $('#side-nav').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (!b) return; current = b.dataset.view; $('#side-nav').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b)); $('.sidebar').classList.remove('open'); render(); });
 $('#mobile-nav-toggle').addEventListener('click', () => $('.sidebar').classList.toggle('open'));
-document.addEventListener('click', e => { if (!e.target.closest('.sidebar, #mobile-nav-toggle')) $('.sidebar')?.classList.remove('open'); });
 
 async function loadState() {
   try {
-    const [p, o, m, mun, pay, exp, set, dis] = await Promise.all([
+    const [p, o, m, mun, pay, exp, set] = await Promise.all([
       supabase.from('products').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, customer:customers(*), items:order_items(*)').order('created_at', { ascending: false }),
       supabase.from('stock_movements').select('*').order('created_at', { ascending: false }),
       supabase.from('municipalities').select('*').order('name'),
       supabase.from('payments').select('*').order('created_at', { ascending: false }),
       supabase.from('expenses').select('*').order('created_at', { ascending: false }),
-      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('districts').select('*').order('name')
+      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle()
     ]);
     const bad = [p, o, m, mun, pay, exp, set].find(r => r.error);
     if (bad) toast('Erro ao carregar: ' + errMsg(bad.error));
     appState = {
       products: p.data || [],
-      orders: (o.data || []).map(ord => ({ ...ord, createdAt: ord.created_at, referencePoint: ord.reference_point, deliveryFee: ord.delivery_fee })),
+      orders: (o.data || []).map(ord => ({ ...ord, createdAt: ord.created_at, referencePoint: ord.reference_point, deliveryFee: ord.delivery_fee, scheduledDate: ord.scheduled_date })),
       movements: m.data || [],
       municipalities: mun.data || [],
-      districts: dis.data || [],
       payments: pay.data || [],
       expenses: exp.data || [],
       settings: set.data || {}
@@ -96,6 +93,7 @@ function render() {
 }
 
 function dashboard(d) {
+  const live = d.orders.filter(o => o.status !== 'Cancelada');
   const pending = d.orders.filter(o => ['Aguardando confirmação', 'Confirmada', 'Em preparação', 'Em distribuição'].includes(o.status));
   const delivered = d.orders.filter(o => ['Entregue', 'Levantada'].includes(o.status));
   const revenue = d.payments.reduce((a, x) => a + Number(x.amount), 0);
@@ -107,7 +105,7 @@ function dashboard(d) {
     return { label: pad2(date.getDate()) + '/' + pad2(date.getMonth() + 1), sum: day.reduce((a, o) => a + Number(o.total), 0), count: day.length };
   });
   const max = Math.max(1, ...bars.map(x => x.sum));
-  return `${pageHead('Visão geral', 'Resumo da atividade da sua loja.')}<div class="stats-grid">${stat('Total de encomendas', d.orders.length, 'Registos em base de dados', '▤')}${stat('Novas encomendas', d.orders.filter(o => o.status === 'Aguardando confirmação').length, 'Aguardam confirmação', '✦')}${stat('Encomendas pendentes', pending.length, 'Em processamento', '◷')}${stat('Encomendas entregues', delivered.length, 'Entregues ou levantadas', '✓')}${stat('Stock disponível', d.products.reduce((a, p) => a + Number(p.stock || 0), 0), 'Unidades registadas', '▥')}${stat('Valores recebidos', money(revenue), 'Pagamentos registados', '◫')}${stat('Produtos ativos', d.products.filter(p => p.active && p.published).length, 'Visíveis na loja', '◇')}${stat('Stock baixo', d.products.filter(p => p.stock <= p.min_stock).length, 'No limite ou abaixo', '!')}${dupCard()}</div><div class="dashboard-grid"><section class="panel"><h3>Volume de encomendas · últimos 14 dias</h3><div class="bar-chart">${bars.map(x => `<div class="bar-col"><small>${x.count || ''}</small><div class="bar" title="${x.label} · ${x.count} encomenda(s) · ${money(x.sum)}" style="height:${Math.max(4, x.sum / max * 100)}%"></div><small>${x.label}</small></div>`).join('')}</div></section><section class="panel"><h3>Encomendas recentes</h3><div class="simple-list">${d.orders.slice(0, 5).map(o => `<div class="list-row"><div><strong>${esc(o.reference)}</strong><small>${esc(o.customer?.name || 'Cliente')}</small></div><div style="text-align:right"><strong>${money(o.total)}</strong><small>${esc(o.status)}</small></div></div>`).join('') || '<div class="empty-state">Ainda não existem encomendas.</div>'}</div></section></div><section class="panel" style="margin-top:15px"><h3>Alertas de stock baixo</h3><div class="simple-list">${d.products.filter(p => p.stock <= p.min_stock).map(p => `<div class="list-row"><div><strong>${esc(p.name)}</strong><small>Stock mínimo: ${p.min_stock}</small></div><span class="status ${p.stock <= 0 ? 'out' : 'pending'}">${p.stock <= 0 ? 'Esgotado' : p.stock + ' unidades'}</span></div>`).join('') || '<div class="empty-state">Não existem alertas de stock.</div>'}</div></section>`;
+  return `${pageHead('Visão geral', 'Resumo da atividade da sua loja.')}<div class="stats-grid">${stat('Total de encomendas', live.length, 'Sem canceladas', '▤')}${stat('Novas encomendas', d.orders.filter(o => o.status === 'Aguardando confirmação').length, 'Aguardam confirmação', '✦')}${stat('Encomendas pendentes', pending.length, 'Em processamento', '◷')}${stat('Encomendas entregues', delivered.length, 'Entregues ou levantadas', '✓')}${stat('Stock disponível', d.products.reduce((a, p) => a + Number(p.stock || 0), 0), 'Unidades registadas', '▥')}${stat('Valores recebidos', money(revenue), 'Pagamentos registados', '◫')}${stat('Produtos ativos', d.products.filter(p => p.active && p.published).length, 'Visíveis na loja', '◇')}${stat('Stock baixo', d.products.filter(p => p.stock <= p.min_stock).length, 'No limite ou abaixo', '!')}${dupCard()}</div><div class="dashboard-grid"><section class="panel"><h3>Volume de encomendas · últimos 14 dias</h3><div class="bar-chart">${bars.map(x => `<div class="bar-col"><small>${x.count || ''}</small><div class="bar" title="${x.label} · ${x.count} encomenda(s) · ${money(x.sum)}" style="height:${Math.max(4, x.sum / max * 100)}%"></div><small>${x.label}</small></div>`).join('')}</div></section><section class="panel"><h3>Encomendas recentes</h3><div class="simple-list">${live.slice(0, 5).map(o => `<div class="list-row"><div><strong>${esc(o.reference)}</strong><small>${esc(o.customer?.name || 'Cliente')}</small></div><div style="text-align:right"><strong>${money(o.total)}</strong><small>${esc(o.status)}</small></div></div>`).join('') || '<div class="empty-state">Ainda não existem encomendas.</div>'}</div></section></div><section class="panel" style="margin-top:15px"><h3>Alertas de stock baixo</h3><div class="simple-list">${d.products.filter(p => p.stock <= p.min_stock).map(p => `<div class="list-row"><div><strong>${esc(p.name)}</strong><small>Stock mínimo: ${p.min_stock}</small></div><span class="status ${p.stock <= 0 ? 'out' : 'pending'}">${p.stock <= 0 ? 'Esgotado' : p.stock + ' unidades'}</span></div>`).join('') || '<div class="empty-state">Não existem alertas de stock.</div>'}</div></section>`;
 }
 
 function products(d) { return `${pageHead('Gestão de produtos', 'Adicione, edite e publique produtos na loja.', '<button class="btn btn-primary" data-action="add-product">＋ Adicionar produto</button>')}<section class="table-panel"><div class="table-toolbar"><input id="product-search" placeholder="Pesquisar produto..."><select id="product-filter"><option value="all">Todos os estados</option><option value="active">Ativos e publicados</option><option value="hidden">Ocultos ou inativos</option><option value="out">Esgotados</option></select><span class="toolbar-spacer"></span><small class="muted">${d.products.length} produto(s)</small></div><div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>PREÇO</th><th>STOCK</th><th>VISIBILIDADE</th><th>DESTAQUE</th><th>AÇÕES</th></tr></thead><tbody id="products-body">${d.products.map(p => productRow(p)).join('') || '<tr><td colspan="6" class="empty-state">Nenhum produto registado.</td></tr>'}</tbody></table></div></section>`; }
@@ -233,6 +231,7 @@ function filteredOrders() {
     if (qty < qmin || qty > qmax) return false;
     const fl = orderFlagMap.get(o.id);
     if (u.alert === 'any' && !fl) return false;
+    if (u.alert === 'sched' && !o.scheduledDate) return false;
     if (u.alert === 'dup' && !fl?.dup.length) return false;
     if (u.alert === 'multi' && (!fl || fl.dup.length)) return false;
     return true;
@@ -249,7 +248,6 @@ function orders(d) {
   <section class="table-panel">
     <div class="table-toolbar order-filters">
       ${tf('Pesquisar', `<input id="of-q" placeholder="Referência, cliente, telefone, local ou notas..." value="${esc(u.q)}">`)}
-      ${'<button type="button" class="btn btn-outline of-toggle" id="of-toggle">Filtros ▾</button>'}
       ${tf('Estado', `<select id="of-status">${opt('all', 'Todos os estados', u.status)}${statuses.map(s => opt(s, s, u.status)).join('')}</select>`)}
       ${tf('Zona', `<select id="of-zone">${zoneOpts}</select>`)}
       ${tf('Data de', `<input id="of-from" type="date" value="${esc(u.from)}">`)}
@@ -258,14 +256,13 @@ function orders(d) {
       ${tf('Hora até', `<select id="of-hto">${hourOpts(u.hTo, 'Qualquer', ':59')}</select>`)}
       ${tf('Qtd. mín.', `<input id="of-qmin" type="number" min="0" step="1" placeholder="0" value="${esc(u.qMin)}">`)}
       ${tf('Qtd. máx.', `<input id="of-qmax" type="number" min="0" step="1" placeholder="∞" value="${esc(u.qMax)}">`)}
-      ${tf('Alertas', `<select id="of-alert">${opt('all', 'Todas', u.alert)}${opt('any', 'Só marcadas', u.alert)}${opt('dup', 'Duplicadas', u.alert)}${opt('multi', 'Cliente com 2+ encomendas', u.alert)}</select>`)}
+      ${tf('Alertas', `<select id="of-alert">${opt('all', 'Todas', u.alert)}${opt('any', 'Só marcadas', u.alert)}${opt('dup', 'Duplicadas', u.alert)}${opt('multi', 'Cliente com 2+ encomendas', u.alert)}${opt('sched', 'Com data marcada', u.alert)}</select>`)}
       ${tf('Ordenar por', `<select id="of-sort">${opt('recent', 'Mais recentes', u.sort)}${opt('oldest', 'Mais antigas', u.sort)}${opt('hour', 'Hora do dia (cedo → tarde)', u.sort)}${opt('zone', 'Zona (A–Z)', u.sort)}${opt('qtyDesc', 'Quantidade (maior → menor)', u.sort)}${opt('qtyAsc', 'Quantidade (menor → maior)', u.sort)}${opt('total', 'Total (maior → menor)', u.sort)}</select>`)}
       ${tf('Agrupar por', `<select id="of-group">${opt('none', 'Sem agrupamento', u.group)}${opt('hour', 'Hora', u.group)}${opt('zone', 'Zona', u.group)}${opt('qty', 'Quantidade', u.group)}${opt('day', 'Dia', u.group)}</select>`)}
       <button type="button" class="btn btn-outline" id="of-clear">Limpar filtros</button>${dupRemovables().length ? `<button type="button" class="btn btn-danger" id="of-del-dups">Eliminar duplicadas (${dupRemovables().length})</button>` : ''}
       <span class="toolbar-spacer"></span><small class="muted" id="orders-count"></small>
     </div>
-    <div id="bulk-bar" class="sel-bar" hidden><strong id="bulk-count"></strong><button type="button" class="btn btn-outline" id="bulk-prep">Em preparação</button><button type="button" class="btn btn-primary" id="bulk-done">Entregue</button><button type="button" class="btn btn-outline" id="bulk-clear">Limpar seleção</button></div>
-    <div class="table-wrap"><table class="orders-table"><thead><tr><th><input type="checkbox" id="sel-all" title="Selecionar todas as visíveis"></th><th>REFERÊNCIA</th><th>CLIENTE</th><th>LOCALIZAÇÃO</th><th>PRODUTO(S)</th><th>QTD.</th><th>ENTREGA</th><th>TOTAL</th><th>PAGAMENTO</th><th>OBSERVAÇÕES</th><th>HORA</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody id="orders-body"></tbody></table></div>
+    <div class="table-wrap"><table class="orders-table"><thead><tr><th>REFERÊNCIA</th><th>CLIENTE</th><th>LOCALIZAÇÃO</th><th>PRODUTO(S)</th><th>QTD.</th><th>ENTREGA</th><th>TOTAL</th><th>PAGAMENTO</th><th>OBSERVAÇÕES</th><th>HORA</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody id="orders-body"></tbody></table></div>
   </section>`;
 }
 
@@ -274,7 +271,7 @@ function orderRow(o) {
   const digits = String(o.customer?.phone || '').replace(/\D/g, '');
   const wa = digits ? 'https://wa.me/' + (digits.length === 9 ? '244' + digits : digits) : '';
   const phone = digits ? `<a href="tel:${esc(digits)}">${esc(o.customer.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '';
-  return `<tr class="order-card ${fl ? (fl.dup.length ? 'flagged-dup' : 'flagged-multi') : ''}"><td><input type="checkbox" data-sel="${o.id}" ${selectedOrders.has(o.id) ? 'checked' : ''}></td><td><strong>${esc(o.reference)}</strong>${flagBadge(fl)}</td><td>${esc(o.customer?.name || 'Desconhecido')}<small class="muted" style="display:block">${phone}</small></td><td class="wrap-cell"><span class="zone-tag">${esc(orderZone(o))}</span>${prov ? `<small class="muted"> ${esc(prov)}</small>` : ''}<small class="muted" style="display:block;margin-top:4px">${o.referencePoint ? esc(o.referencePoint) : 'Sem ponto de referência'}</small></td><td>${(o.items || []).map(i => esc(i.product_name) + ' × ' + esc(i.quantity)).join('<br>')}</td><td><span class="qty-pill">${orderQty(o)}</span></td><td>${o.deliveryFee != null ? money(o.deliveryFee) : '—'}</td><td><strong>${money(o.total)}</strong></td><td><span class="status ${pay.cls}">${pay.label}</span>${pay.paid ? `<small class="muted" style="display:block;margin-top:3px">${money(pay.paid)}</small>` : ''}</td><td class="wrap-cell">${o.notes ? esc(o.notes) : '<span class="muted">—</span>'}</td><td><strong>${pad2(d.getHours())}:${pad2(d.getMinutes())}</strong><small class="muted" style="display:block">${d.toLocaleDateString('pt-AO')}</small></td><td><span class="status ${statusClass(o.status)}">${esc(o.status)}</span></td><td>${waPhone(o) ? `<a class="action-btn wa-btn" href="${esc(waLink(o, waMessage(o)))}" target="_blank" rel="noopener noreferrer" title="Mensagem pronta para o estado: ${esc(o.status)}">WhatsApp</a>` : ''}${dupRemovableIds.has(o.id) ? `<button class="action-btn danger" data-action="remove-dup" data-id="${o.id}" title="Cancelar esta duplicada e devolver o stock">Eliminar</button>` : ''}<button class="action-btn" data-action="order-detail" data-id="${o.id}">Detalhes</button>${canPrep(o) ? `<button class="action-btn" data-action="set-prep" data-id="${o.id}">Em preparação</button>` : ''}${canDone(o) ? `<button class="action-btn done-btn" data-action="set-done" data-id="${o.id}">Entregue</button>` : ''}</td></tr>`;
+  return `<tr class="${fl ? (fl.dup.length ? 'flagged-dup' : 'flagged-multi') : ''}"><td><strong>${esc(o.reference)}</strong>${flagBadge(fl)}${schedBadge(o)}</td><td>${esc(o.customer?.name || 'Desconhecido')}<small class="muted" style="display:block">${phone}</small></td><td class="wrap-cell"><span class="zone-tag">${esc(orderZone(o))}</span>${prov ? `<small class="muted"> ${esc(prov)}</small>` : ''}<small class="muted" style="display:block;margin-top:4px">${o.referencePoint ? esc(o.referencePoint) : 'Sem ponto de referência'}</small></td><td>${(o.items || []).map(i => esc(i.product_name) + ' × ' + esc(i.quantity)).join('<br>')}</td><td><span class="qty-pill">${orderQty(o)}</span></td><td>${o.deliveryFee != null ? money(o.deliveryFee) : '—'}</td><td><strong>${money(o.total)}</strong></td><td><span class="status ${pay.cls}">${pay.label}</span>${pay.paid ? `<small class="muted" style="display:block;margin-top:3px">${money(pay.paid)}</small>` : ''}</td><td class="wrap-cell">${o.notes ? esc(o.notes) : '<span class="muted">—</span>'}</td><td><strong>${pad2(d.getHours())}:${pad2(d.getMinutes())}</strong><small class="muted" style="display:block">${d.toLocaleDateString('pt-AO')}</small></td><td><span class="status ${statusClass(o.status)}">${esc(o.status)}</span></td><td>${waPhone(o) ? `<a class="action-btn wa-btn" href="${esc(waLink(o, waMessage(o)))}" target="_blank" rel="noopener noreferrer" title="Mensagem pronta para o estado: ${esc(o.status)}">WhatsApp</a>` : ''}${dupRemovableIds.has(o.id) ? `<button class="action-btn danger" data-action="remove-dup" data-id="${o.id}" title="Cancelar esta duplicada e devolver o stock">Eliminar</button>` : ''}<button class="action-btn" data-action="order-detail" data-id="${o.id}">Detalhes</button><button class="action-btn" data-action="next-status" data-id="${o.id}">Avançar</button></td></tr>`;
 }
 
 function ordersStats(list) {
@@ -296,74 +293,30 @@ function refreshOrders() {
   $('#orders-count').textContent = `${list.length} de ${appState.orders.length} encomenda(s)` + (orderFlagMap.size ? ` · ${orderFlagMap.size} marcada(s)` : '');
   const g = orderGroupers[orderUI.group];
   let html;
-  if (!list.length) html = `<tr><td colspan="13" class="empty-state">${appState.orders.length ? 'Nenhuma encomenda corresponde aos filtros.' : 'Ainda não existem encomendas.'}</td></tr>`;
+  if (!list.length) html = `<tr><td colspan="12" class="empty-state">${appState.orders.length ? 'Nenhuma encomenda corresponde aos filtros.' : 'Ainda não existem encomendas.'}</td></tr>`;
   else if (!g) html = list.map(orderRow).join('');
   else {
     const groups = new Map();
     list.forEach(o => { const k = g.key(o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
     html = [...groups.keys()].sort(g.cmp).map(k => {
       const rows = groups.get(k), live = rows.filter(o => o.status !== 'Cancelada');
-      return `<tr class="group-row"><td colspan="13"><strong>${esc(g.label(k))}</strong><small>${rows.length} encomenda(s) · ${live.reduce((a, o) => a + orderQty(o), 0)} un. · ${money(live.reduce((a, o) => a + num(o.total), 0))}</small></td></tr>` + rows.map(orderRow).join('');
+      return `<tr class="group-row"><td colspan="12"><strong>${esc(g.label(k))}</strong><small>${rows.length} encomenda(s) · ${live.reduce((a, o) => a + orderQty(o), 0)} un. · ${money(live.reduce((a, o) => a + num(o.total), 0))}</small></td></tr>` + rows.map(orderRow).join('');
     }).join('');
   }
   body.innerHTML = html;
   bindActions(body);
-  body.querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? selectedOrders.add(cb.dataset.sel) : selectedOrders.delete(cb.dataset.sel); updateBulkBar(); }));
-  updateBulkBar();
-}
-
-function updateBulkBar() {
-  const ids = new Set(appState.orders.map(o => o.id));
-  [...selectedOrders].forEach(id => { if (!ids.has(id)) selectedOrders.delete(id); });
-  const bar = $('#bulk-bar'); if (!bar) return;
-  bar.hidden = !selectedOrders.size;
-  $('#bulk-count').textContent = selectedOrders.size + ' selecionada(s)';
-  const all = $('#sel-all'), boxes = [...document.querySelectorAll('[data-sel]')];
-  if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
-}
-
-async function bulkSet(status) {
-  const pick = status === 'Entregue' ? canDone : canPrep;
-  const list = [...selectedOrders].map(id => appState.orders.find(o => o.id === id)).filter(o => o && pick(o));
-  if (!list.length) return toast('Nenhuma das selecionadas pode passar a "' + status + '".');
-  if (!confirm(`Marcar ${list.length} encomenda(s) como "${status}"?`)) return;
-  const btns = ['#bulk-prep', '#bulk-done'].map($); btns.forEach(b => b.disabled = true);
-  let ok = 0, bad = 0, last;
-  for (const o of list) { const r = await supabase.rpc('set_order_status', { p_order_id: o.id, p_status: status }); if (r.error) { bad++; last = r.error; } else ok++; }
-  btns.forEach(b => b.disabled = false);
-  selectedOrders.clear();
-  toast(bad ? `${ok} atualizada(s), ${bad} com erro: ${errMsg(last)}` : `${ok} encomenda(s) marcada(s) como "${status}".`);
-  loadState();
 }
 
 function bindOrderFilters() {
   const map = { 'of-q': 'q', 'of-status': 'status', 'of-zone': 'zone', 'of-from': 'from', 'of-to': 'to', 'of-hfrom': 'hFrom', 'of-hto': 'hTo', 'of-qmin': 'qMin', 'of-qmax': 'qMax', 'of-sort': 'sort', 'of-group': 'group', 'of-alert': 'alert' };
   Object.entries(map).forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('input', () => { orderUI[k] = el.value; refreshOrders(); }); });
   $('#of-del-dups')?.addEventListener('click', e => removeDuplicates(dupRemovables(), e.currentTarget));
-  $('#of-toggle')?.addEventListener('click', e => { const t = e.currentTarget.closest('.order-filters'); t.classList.toggle('open'); e.currentTarget.textContent = t.classList.contains('open') ? 'Filtros ▴' : 'Filtros ▾'; });
-  $('#sel-all')?.addEventListener('change', e => { document.querySelectorAll('[data-sel]').forEach(cb => { cb.checked = e.target.checked; e.target.checked ? selectedOrders.add(cb.dataset.sel) : selectedOrders.delete(cb.dataset.sel); }); updateBulkBar(); });
-  $('#bulk-prep')?.addEventListener('click', () => bulkSet('Em preparação'));
-  $('#bulk-done')?.addEventListener('click', () => bulkSet('Entregue'));
-  $('#bulk-clear')?.addEventListener('click', () => { selectedOrders.clear(); document.querySelectorAll('[data-sel]').forEach(cb => cb.checked = false); updateBulkBar(); });
   $('#of-clear')?.addEventListener('click', () => { Object.assign(orderUI, orderDefaults); render(); });
   refreshOrders();
 }
 // ===== fim Encomendas =====
 function stock(d) { const pn = id => d.products.find(p => p.id === id)?.name || 'Produto'; return `${pageHead('Gestão de stock', 'Controle quantidades e reposições.')}<section class="table-panel"><div class="table-toolbar"><input id="stock-search" placeholder="Pesquisar produto..."><button class="btn btn-primary" data-action="stock-move">＋ Registar movimento</button></div><div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>STOCK ATUAL</th><th>STOCK MÍNIMO</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody id="stock-body">${d.products.map(p => `<tr data-search="${esc(String(p.name).toLowerCase())}"><td><strong>${esc(p.name)}</strong></td><td>${p.stock} unidades</td><td>${p.min_stock}</td><td><span class="status ${p.stock <= 0 ? 'out' : p.stock <= p.min_stock ? 'pending' : 'active'}">${p.stock <= 0 ? 'Esgotado' : p.stock <= p.min_stock ? 'Stock baixo' : 'Disponível'}</span></td><td><button class="action-btn" data-action="stock-move" data-id="${esc(p.id)}">Movimentar</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty-state">Sem produtos.</td></tr>'}</tbody></table></div></section><section class="panel" style="margin-top:15px"><h3>Movimentos recentes</h3><div class="simple-list">${d.movements.slice(0, 10).map(m => `<div class="list-row"><div><strong>${esc(pn(m.product_id))}</strong><small>${esc(m.type || '')}${m.note ? ' · ' + esc(m.note) : ''} · ${new Date(m.created_at).toLocaleDateString('pt-AO')}</small></div><strong>${esc(m.quantity)}</strong></div>`).join('') || '<div class="empty-state">Sem movimentos registados.</div>'}</div></section>`; }
-function deliveries(d) {
-  const by = {}; d.districts.forEach(x => (by[x.municipality_id] = by[x.municipality_id] || []).push(x));
-  const chips = m => (by[m.id] || []).sort((a, b) => a.name.localeCompare(b.name, 'pt')).map(x => `<span class="chip">${esc(x.name)}<button type="button" data-action="delete-district" data-id="${x.id}" title="Eliminar distrito" aria-label="Eliminar ${esc(x.name)}">×</button></span>`).join('');
-  const rows = d.municipalities.map(m => `<tr><td><strong>${esc(m.name)}</strong><small class="muted" style="display:block">${esc(m.province)}</small></td><td>${money(m.fee)}</td><td class="wrap-cell"><div class="chips">${chips(m) || '<span class="muted">Sem distritos</span>'}</div><button class="action-btn" data-action="add-district" data-id="${m.id}">＋ Distritos</button></td><td><span class="status ${m.active ? 'active' : 'inactive'}">${m.active ? 'Ativo' : 'Inativo'}</span></td><td><button class="action-btn" data-action="edit-zone" data-id="${m.id}">Editar</button><button class="action-btn" data-action="toggle-zone" data-id="${m.id}">${m.active ? 'Desativar' : 'Ativar'}</button><button class="action-btn danger" data-action="delete-zone" data-id="${m.id}">Eliminar</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty-state">Ainda não existem municípios.</td></tr>';
-  return `${pageHead('Entregas e zonas', 'Municípios, taxas de entrega e os distritos de cada um.', '<button class="btn btn-primary" data-action="add-zone">＋ Adicionar município</button>')}<section class="table-panel"><div class="table-toolbar"><strong style="font-size:11px">${d.municipalities.length} município(s) · ${d.districts.length} distrito(s)</strong></div><div class="table-wrap"><table class="zones-table"><thead><tr><th>MUNICÍPIO</th><th>TAXA</th><th>DISTRITOS</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-}
-function districtModal(mid) {
-  const m = appState.municipalities.find(x => x.id === mid); if (!m) return;
-  formModal('ENTREGAS', 'Distritos de ' + esc(m.name), `<label class="field full">Um distrito por linha<textarea name="names" rows="8" required placeholder="Ex.:\nZango 1\nZango 2"></textarea></label>`, async fd => {
-    const names = [...new Set(String(fd.get('names')).split('\n').map(x => x.trim()).filter(Boolean))];
-    if (!names.length) throw new Error('Escreva pelo menos um distrito.');
-    await must(supabase.from('districts').upsert(names.map(name => ({ municipality_id: mid, name })), { onConflict: 'municipality_id,name', ignoreDuplicates: true }));
-  });
-}
+function deliveries(d) { return `${pageHead('Entregas e zonas', 'Configure municípios e taxas de entrega.', '<button class="btn btn-primary" data-action="add-zone">＋ Adicionar município</button>')}<section class="table-panel"><div class="table-toolbar"><strong style="font-size:11px">Zonas de entrega</strong></div><div class="table-wrap"><table><thead><tr><th>MUNICÍPIO</th><th>PROVÍNCIA</th><th>TAXA</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody>${d.municipalities.map(m => `<tr><td><strong>${esc(m.name)}</strong></td><td>${esc(m.province)}</td><td>${money(m.fee)}</td><td><span class="status ${m.active ? 'active' : 'inactive'}">${m.active ? 'Ativo' : 'Inativo'}</span></td><td><button class="action-btn" data-action="edit-zone" data-id="${m.id}">Editar</button><button class="action-btn" data-action="toggle-zone" data-id="${m.id}">${m.active ? 'Desativar' : 'Ativar'}</button><button class="action-btn danger" data-action="delete-zone" data-id="${m.id}">Eliminar</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty-state">Ainda não existem municípios.</td></tr>'}</tbody></table></div></section>`; }
 // ===== Finanças: produtos, entrega e total =====
 const orderFee = o => num(o.deliveryFee);
 const orderProducts = o => num(o.total) - orderFee(o);   // total = produtos + taxa de entrega
@@ -684,9 +637,12 @@ function bindWaSettings() {
 }
 // ===== fim WhatsApp e Clientes =====
 
-const selectedOrders = new Set();
-const canPrep = o => ['Aguardando confirmação', 'Confirmada'].includes(o.status);
-const canDone = o => !['Entregue', 'Levantada', 'Cancelada'].includes(o.status);
+const fmtDay = v => v ? String(v).slice(0, 10).split('-').reverse().join('/') : '';
+const schedBadge = o => o.scheduledDate ? `<small style="display:block;color:#5B3FA6;font-weight:600">📅 Marcada: ${esc(fmtDay(o.scheduledDate))}</small>` : '';
+function scheduleBox(o) {
+  if (['Cancelada', 'Entregue', 'Levantada'].includes(o.status)) return '';
+  return `<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:14px 0"><label class="field" style="flex:1;min-width:180px;margin:0">Marcar / adiar entrega<input type="date" id="modal-schedule-date" value="${esc(String(o.scheduledDate || '').slice(0, 10))}"></label><button type="button" class="btn btn-outline" id="btn-save-schedule">Guardar data</button>${o.scheduledDate ? '<button type="button" class="btn btn-outline" id="btn-clear-schedule">Limpar</button>' : ''}</div>`;
+}
 const orderLocked = o => ['Cancelada', 'Entregue', 'Levantada'].includes(o.status);
 function transferBox(o) {
   if (orderLocked(o)) return '';
@@ -702,9 +658,16 @@ function orderDetail(id) {
   const wa = digits ? 'https://wa.me/' + (digits.length === 9 ? '244' + digits : digits) : '';
   const cell = (l, v, wide) => `<div class="detail-item${wide ? ' detail-wide' : ''}"><small>${l}</small><strong>${v || '—'}</strong></div>`;
   const items = (o.items || []).map(i => `<li>${esc(i.product_name)} × ${esc(i.quantity)}</li>`).join('');
-  openModal(`<div class="eyebrow">DETALHES DA ENCOMENDA</div><h2>${esc(o.reference)}</h2><div class="detail-grid">${cell('CLIENTE', esc(o.customer?.name))}${cell('TELEFONE', digits ? `<a href="tel:${esc(digits)}">${esc(o.customer.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '')}${cell('MUNICÍPIO', mun ? esc(mun.name + ' — ' + mun.province) : '')}${cell('DATA', esc(new Date(o.createdAt).toLocaleString('pt-AO')))}${cell('REFERÊNCIA DO LOCAL', esc(o.referencePoint), true)}${cell('OBSERVAÇÕES', esc(o.notes), true)}${cell('PRODUTOS', items ? `<ul class="detail-list">${items}</ul>` : '', true)}${cell('TAXA DE ENTREGA', o.deliveryFee != null ? money(o.deliveryFee) : '')}${cell('TOTAL', money(o.total))}${cell('ESTADO', `<span class="status ${statusClass(o.status)}">${esc(o.status)}</span>`)}${cell('PAGAMENTO', `${orderPayment(o).label}${orderPayment(o).paid ? ' · ' + money(orderPayment(o).paid) : ''}`)}${(() => { const f = orderFlags().get(o.id); return f ? cell('ALERTA', f.dup.length ? 'Duplicada · mesmo telefone hoje · ' + esc(f.dup.join(', ')) : f.others.length + 1 + ' encomendas do mesmo cliente hoje · ' + esc(f.others.join(', '))) : ''; })()}</div>${transferBox(o)}${waBox(o)}<div class="modal-actions"><button class="btn btn-outline" data-close-modal>Fechar</button><label class="field">Alterar estado<select id="modal-order-status">${statuses.map(st => `<option value="${st}" ${st === o.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label><button class="btn btn-primary" id="btn-save-order-status">Guardar estado</button></div>`);
+  openModal(`<div class="eyebrow">DETALHES DA ENCOMENDA</div><h2>${esc(o.reference)}</h2><div class="detail-grid">${cell('CLIENTE', esc(o.customer?.name))}${cell('TELEFONE', digits ? `<a href="tel:${esc(digits)}">${esc(o.customer.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '')}${cell('MUNICÍPIO', mun ? esc(mun.name + ' — ' + mun.province) : '')}${cell('DATA', esc(new Date(o.createdAt).toLocaleString('pt-AO')))}${cell('ENTREGA MARCADA', o.scheduledDate ? esc(fmtDay(o.scheduledDate)) : '')}${cell('REFERÊNCIA DO LOCAL', esc(o.referencePoint), true)}${cell('OBSERVAÇÕES', esc(o.notes), true)}${cell('PRODUTOS', items ? `<ul class="detail-list">${items}</ul>` : '', true)}${cell('TAXA DE ENTREGA', o.deliveryFee != null ? money(o.deliveryFee) : '')}${cell('TOTAL', money(o.total))}${cell('ESTADO', `<span class="status ${statusClass(o.status)}">${esc(o.status)}</span>`)}${cell('PAGAMENTO', `${orderPayment(o).label}${orderPayment(o).paid ? ' · ' + money(orderPayment(o).paid) : ''}`)}${(() => { const f = orderFlags().get(o.id); return f ? cell('ALERTA', f.dup.length ? 'Duplicada · mesmo telefone hoje · ' + esc(f.dup.join(', ')) : f.others.length + 1 + ' encomendas do mesmo cliente hoje · ' + esc(f.others.join(', '))) : ''; })()}</div>${scheduleBox(o)}${transferBox(o)}${waBox(o)}<div class="modal-actions"><button class="btn btn-outline" data-close-modal>Fechar</button><label class="field">Alterar estado<select id="modal-order-status">${statuses.map(st => `<option value="${st}" ${st === o.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label><button class="btn btn-primary" id="btn-save-order-status">Guardar estado</button></div>`);
   $('#modal-content').querySelector('[data-close-modal]').onclick = () => $('#app-modal').close();
   bindWaBox(o);
+  const saveSched = async value => {
+    try { await must(supabase.rpc('set_order_schedule', { p_order_id: id, p_date: value || null })); $('#app-modal').close(); toast(value ? 'Entrega marcada para ' + fmtDay(value) + '.' : 'Data removida.'); loadState(); }
+    catch (err) { fail(err); }
+  };
+  const sv = $('#btn-save-schedule'), cl = $('#btn-clear-schedule');
+  if (sv) sv.onclick = () => { const v = $('#modal-schedule-date').value; if (!v) return toast('Escolha uma data.'); saveSched(v); };
+  if (cl) cl.onclick = () => saveSched(null);
   const tz = $('#btn-transfer-zone');
   if (tz) tz.onclick = async () => {
     const m = appState.municipalities.find(x => x.id === $('#modal-transfer-zone').value); if (!m) return;
@@ -779,7 +742,6 @@ function bindActions(scope) {
       if (act === 'order-detail') return orderDetail(id);
       if (act === 'stock-move') return stockModal(id);
       if (act === 'add-zone') return zoneModal();
-      if (act === 'add-district') return districtModal(id);
       if (act === 'edit-zone') return zoneModal(get('municipalities'));
       if (act === 'add-expense') return expenseModal();
       if (act === 'add-payment') return paymentModal();
@@ -789,11 +751,11 @@ function bindActions(scope) {
       else if (act === 'remove-dup') { const o = get('orders'); if (!confirm(`Eliminar a duplicada ${o.reference}? A encomenda é cancelada e o stock devolvido.`)) { b.disabled = false; return; } await must(supabase.rpc('cancel_order', { p_order_id: id })); toast('Duplicada eliminada.'); }
       else if (act === 'toggle-zone') { const z = get('municipalities'); await must(supabase.from('municipalities').update({ active: !z.active }).eq('id', id)); }
       else if (act === 'delete-zone') { if (!confirm('Eliminar este município?')) { b.disabled = false; return; } await must(supabase.from('municipalities').delete().eq('id', id)); toast('Município eliminado.'); }
-      else if (act === 'set-prep' || act === 'set-done') {
-        const st = act === 'set-prep' ? 'Em preparação' : 'Entregue';
-        await must(supabase.rpc('set_order_status', { p_order_id: id, p_status: st })); toast('Estado: ' + st);
+      else if (act === 'next-status') {
+        const o = get('orders'), flow = statuses.filter(s => s !== 'Cancelada' && s !== 'Levantada'), i = flow.indexOf(o.status);
+        if (i < 0 || i >= flow.length - 1) { b.disabled = false; return toast('Esta encomenda já está no estado final.'); }
+        await must(supabase.rpc('set_order_status', { p_order_id: id, p_status: flow[i + 1] })); toast('Estado: ' + flow[i + 1]);
       }
-      else if (act === 'delete-district') { const x = get('districts'); if (!confirm(`Eliminar o distrito "${x.name}"?`)) { b.disabled = false; return; } await must(supabase.from('districts').delete().eq('id', id)); toast('Distrito eliminado.'); }
       loadState();
     } catch (err) { b.disabled = false; fail(err); }
   }));
