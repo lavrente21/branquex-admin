@@ -131,3 +131,19 @@ button,a,.action-btn{touch-action:manipulation;-webkit-tap-highlight-color:trans
   .order-cards td.acts .action-btn{width:auto;min-width:0;min-height:44px;margin:0;padding:8px 6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .order-cards td.acts .action-btn.ok,.order-cards td.acts .action-btn.deliver{min-height:48px;font-size:14px}
 }
+
+/* ===== Correção mobile v3: gráfico "Volume de encomendas · últimos 14 dias" ===== */
+@media (max-width:700px){
+  .dashboard-grid>*{min-width:0}
+  .bar-chart{gap:3px;padding:10px 0 0;height:170px;overflow:visible}
+  .bar-col{min-width:0;gap:6px}
+  .bar{width:min(18px,80%)}
+  .bar-col small{font-size:10px;white-space:nowrap;line-height:1}
+  .bar-col>small:first-child{font-size:10px;min-height:11px}
+  /* mostra só 1 rótulo de data em cada 2 colunas, para não se sobreporem */
+  .bar-col:nth-child(even)>small:last-child{visibility:hidden}
+  .panel{overflow:hidden}
+}
+@media (max-width:380px){
+  .bar-col:nth-child(even)>small:first-child{visibility:hidden}
+}
