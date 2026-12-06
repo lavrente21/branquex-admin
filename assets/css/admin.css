@@ -112,3 +112,22 @@ button,a,.action-btn{touch-action:manipulation;-webkit-tap-highlight-color:trans
   .order-cards td.acts .action-btn{flex:1 1 42%;min-height:46px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;border-radius:10px;text-decoration:none;text-align:center}
   .order-cards td.acts .action-btn.ok,.order-cards td.acts .action-btn.deliver{flex:1 1 100%;min-height:50px;font-size:15px}
 }
+
+/* ===== Correção mobile v2: cartões de encomenda sem largura fixa ===== */
+@media (max-width:700px){
+  .table-wrap table.orders-table.order-cards{min-width:0!important;width:100%!important}
+  .table-wrap:has(.order-cards){overflow-x:visible}
+  .orders-table.order-cards td.wrap-cell{min-width:0;max-width:none}
+  .order-cards tr,.order-cards td{max-width:100%;min-width:0}
+  .order-cards td{overflow-wrap:anywhere}
+  .order-cards tr.flagged-dup{background:#fff3f3;border-color:#f3c9c9}
+  .order-cards tr.flagged-multi{background:#fffaeb;border-color:#f1e0a8}
+  .orders-table.order-cards tr.flagged-dup td,.orders-table.order-cards tr.flagged-multi td{background:transparent}
+  .order-cards .zone-tag{font-size:12px;padding:4px 10px}
+  .order-cards tr.group-row{background:transparent;border:0;box-shadow:none;padding:0;margin:14px 0 8px}
+  .order-cards tr.group-row td{display:block;background:#f6f1fd;border-radius:10px;padding:10px 12px;font-size:13px}
+  .order-cards tr.group-row td::before{display:none}
+  .order-cards td.acts .v{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .order-cards td.acts .action-btn{width:auto;min-width:0;min-height:44px;margin:0;padding:8px 6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .order-cards td.acts .action-btn.ok,.order-cards td.acts .action-btn.deliver{min-height:48px;font-size:14px}
+}
