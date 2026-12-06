@@ -79,3 +79,36 @@ a.action-btn,a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .bulk-note{font-size:9px;line-height:1.5;margin-top:10px}
 .action-btn.sent{background:#eaf8f0;color:#218255}
 
+
+
+/* ===== Android / telemóvel: encomendas em cartões, botões rápidos, letra legível ===== */
+.action-btn.ok{background:#eaf8f0;color:#1d7a4d}
+.action-btn.deliver{background:#6D28D9;color:#fff}
+.order-cards .v{display:block}
+.order-cards td.acts .v{display:flex;flex-wrap:wrap;gap:6px}
+.order-cards td.acts .action-btn{margin:0}
+button,a,.action-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (max-width:700px){
+  td,td strong{font-size:14px}
+  .status{font-size:11px;padding:6px 10px}
+  .stat-card .stat-label{font-size:12px}.stat-card small{font-size:11px}
+  .list-row,.list-row strong{font-size:13px}.list-row small{font-size:11px}
+  .page-head h2{font-size:20px}.page-head p{font-size:12px}
+  .table-toolbar input,.table-toolbar select{font-size:14px;min-height:44px}
+  .btn{min-height:46px;font-size:13px}
+  .sidebar nav button{padding:15px 12px}.sidebar nav button span{font-size:14px}
+  .modal-actions{flex-wrap:wrap}.modal-actions .btn{flex:1 1 140px}
+  .action-btn{padding:10px 12px;font-size:12px}
+  .order-cards thead{display:none}
+  .order-cards,.order-cards tbody,.order-cards tr,.order-cards td{display:block;width:100%;white-space:normal}
+  .order-cards tr{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 12px;padding:12px 14px;box-shadow:0 2px 10px #31175a0d}
+  .order-cards td{border:0;padding:5px 0;display:grid;grid-template-columns:88px 1fr;gap:10px}
+  .order-cards td::before{content:attr(data-label);font-size:11px;font-weight:800;letter-spacing:.3px;color:#8a8095;padding-top:2px}
+  .order-cards td[data-hide-m]{display:none}
+  .order-cards td.wrap-cell .v{white-space:normal}
+  .order-cards td.acts{display:block;border-top:1px solid #f1edf5;margin-top:8px;padding-top:12px}
+  .order-cards td.acts::before{display:none}
+  .order-cards td.acts .v{gap:8px}
+  .order-cards td.acts .action-btn{flex:1 1 42%;min-height:46px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;border-radius:10px;text-decoration:none;text-align:center}
+  .order-cards td.acts .action-btn.ok,.order-cards td.acts .action-btn.deliver{flex:1 1 100%;min-height:50px;font-size:15px}
+}
