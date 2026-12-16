@@ -147,3 +147,21 @@ button,a,.action-btn{touch-action:manipulation;-webkit-tap-highlight-color:trans
 @media (max-width:380px){
   .bar-col:nth-child(even)>small:first-child{visibility:hidden}
 }
+
+/* ===== Encomendas marcadas ===== */
+.mark-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 15px;border-bottom:1px solid var(--line);background:#fbf9ff}
+.mark-bar .btn{padding:8px 12px}
+.mark-bar .action-btn{margin:0}
+.mk-count{font-size:11px;color:var(--purple);margin:0 4px}
+.mk-cell{width:44px;text-align:center}
+.mk-btn{border:0;background:transparent;font-size:22px;line-height:1;color:#b9aecb;padding:4px 6px;border-radius:8px}
+.mk-btn.on{color:#f5a524}
+.mk-btn:hover{background:#f3eff9}
+.orders-table tr.marked td:first-child{box-shadow:inset 4px 0 0 var(--purple)}
+@media(max-width:700px){
+  .order-cards tr.marked{border-color:var(--purple);box-shadow:0 0 0 2px #d9c8fb}
+  .orders-table.order-cards tr.marked td:first-child{box-shadow:none}
+  .order-cards td.mk-cell{width:100%;text-align:left}
+  .mk-btn{font-size:28px;padding:2px 8px}
+  .mark-bar .action-btn,.mark-bar .btn{flex:1 1 42%;min-height:44px;font-size:13px}
+}

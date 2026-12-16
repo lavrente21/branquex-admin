@@ -111,7 +111,7 @@ function dashboard(d) {
 function products(d) { return `${pageHead('Gestão de produtos', 'Adicione, edite e publique produtos na loja.', '<button class="btn btn-primary" data-action="add-product">＋ Adicionar produto</button>')}<section class="table-panel"><div class="table-toolbar"><input id="product-search" placeholder="Pesquisar produto..."><select id="product-filter"><option value="all">Todos os estados</option><option value="active">Ativos e publicados</option><option value="hidden">Ocultos ou inativos</option><option value="out">Esgotados</option></select><span class="toolbar-spacer"></span><small class="muted">${d.products.length} produto(s)</small></div><div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>PREÇO</th><th>STOCK</th><th>VISIBILIDADE</th><th>DESTAQUE</th><th>AÇÕES</th></tr></thead><tbody id="products-body">${d.products.map(p => productRow(p)).join('') || '<tr><td colspan="6" class="empty-state">Nenhum produto registado.</td></tr>'}</tbody></table></div></section>`; }
 function productRow(p) { return `<tr data-product-row="${esc(p.id)}" data-search="${esc((String(p.name) + ' ' + (p.category || '')).toLowerCase())}" data-state="${p.active && p.published ? 'active' : 'hidden'}${p.stock <= 0 ? ' out' : ''}"><td><div style="display:flex;align-items:center;gap:10px"><span class="product-thumb">${p.image ? `<img src="${esc(p.image)}" style="width:100%;height:100%;object-fit:cover;border-radius:7px">` : 'B'}</span><div><strong>${esc(p.name)}</strong><small class="muted" style="display:block;margin-top:3px">${esc(p.category || 'Sem categoria')}</small></div></div></td><td><strong>${money(effectivePrice(p))}</strong>${p.promo_price ? `<small class="muted" style="display:block;text-decoration:line-through">${money(p.price)}</small>` : ''}</td><td>${p.stock} un.</td><td><span class="status ${p.active && p.published ? 'active' : 'inactive'}">${p.active && p.published ? 'Publicado' : 'Oculto'}</span></td><td>${p.featured ? 'Sim' : '—'}</td><td><button class="action-btn" data-action="edit-product" data-id="${p.id}">Editar</button><button class="action-btn" data-action="toggle-product" data-id="${p.id}">${p.published ? 'Ocultar' : 'Publicar'}</button><button class="action-btn danger" data-action="delete-product" data-id="${p.id}">Eliminar</button></td></tr>`; }
 // ===== Encomendas: filtros, ordenação e agrupamento (hora · zona · quantidade) =====
-const orderDefaults = { q: '', status: 'all', zone: 'all', from: '', to: '', hFrom: '', hTo: '', qMin: '', qMax: '', sort: 'recent', group: 'none', alert: 'all' };
+const orderDefaults = { q: '', status: 'all', zone: 'all', from: '', to: '', hFrom: '', hTo: '', qMin: '', qMax: '', sort: 'recent', group: 'none', alert: 'all', mark: 'all' };
 const orderUI = { ...orderDefaults };
 const pad2 = n => String(n).padStart(2, '0');
 const orderQty = o => (o.items || []).reduce((a, i) => a + num(i.quantity), 0);
@@ -132,7 +132,45 @@ const orderPayment = o => {
 const phoneKey = o => { const d = String(o.customer?.phone || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d; };
 const orderSig = o => (o.items || []).map(i => (i.product_id || i.product_name) + 'x' + i.quantity).sort().join('|');
 const DUP_MIN_ORDERS = 2; // nº de encomendas ativas do mesmo telefone, no mesmo dia, a partir do qual contam como duplicadas
-let orderFlagMap = new Map(), dupRemovableIds = new Set();
+let orderFlagMap = new Map(), dupRemovableIds = new Set(), visibleOrderIds = [];
+// Encomendas marcadas pelo administrador (guardadas neste dispositivo/navegador)
+const MARK_KEY = 'branquex_marked_orders';
+let markedIds = new Set();
+try { markedIds = new Set(JSON.parse(localStorage.getItem(MARK_KEY) || '[]')); } catch (_) { }
+const saveMarks = () => { try { localStorage.setItem(MARK_KEY, JSON.stringify([...markedIds])); } catch (_) { } };
+const markedOrders = () => appState.orders.filter(o => markedIds.has(o.id));
+const FINAL_STATUSES = ['Entregue', 'Levantada', 'Cancelada'];
+async function bulkStatus(status, btn) {
+  const all = markedOrders(), list = all.filter(o => o.status !== status && !FINAL_STATUSES.includes(o.status)), skipped = all.length - list.length;
+  if (!all.length) return toast('Nenhuma encomenda marcada.');
+  if (!list.length) return toast('Nenhuma das marcadas pode passar para "' + status + '".');
+  const msg = `${status === 'Cancelada' ? 'Cancelar' : 'Passar para "' + status + '"'} ${list.length} encomenda(s) marcada(s)?` + (status === 'Cancelada' ? '\n\nO stock é devolvido.' : '') + (skipped ? `\n\n${skipped} marcada(s) ignorada(s) (já no estado final ou igual).` : '');
+  if (!confirm(msg)) return;
+  document.querySelectorAll('#mark-bar button').forEach(b => b.disabled = true);
+  let ok = 0, bad = 0;
+  for (const o of list) {
+    try {
+      if (status === 'Cancelada') await must(supabase.rpc('cancel_order', { p_order_id: o.id }));
+      else await must(supabase.rpc('set_order_status', { p_order_id: o.id, p_status: status }));
+      if (status === 'Cancelada') markedIds.delete(o.id);
+      ok++;
+    } catch (e) { bad++; console.error(o.reference, e); }
+  }
+  saveMarks();
+  toast(bad ? `${ok} atualizada(s); ${bad} falhou(aram).` : `${ok} encomenda(s) atualizada(s): ${status}.`);
+  loadState();
+}
+function markBar() {
+  const n = markedOrders().length, vis = visibleOrderIds.length, allVisMarked = vis && visibleOrderIds.every(id => markedIds.has(id));
+  return `<button type="button" class="btn btn-outline" data-mk="toggle-visible">${allVisMarked ? '☆ Desmarcar visíveis' : '★ Marcar visíveis'} (${vis})</button>`
+    + (n ? `<strong class="mk-count">★ ${n} marcada(s)</strong>
+      <button type="button" class="action-btn ok" data-mk="Confirmada">✔ Confirmar</button>
+      <button type="button" class="action-btn" data-mk="Em preparação">Em preparação</button>
+      <button type="button" class="action-btn" data-mk="Em distribuição">Em distribuição</button>
+      <button type="button" class="action-btn deliver" data-mk="Entregue">📦 Entregue</button>
+      <button type="button" class="action-btn danger" data-mk="Cancelada">✖ Cancelar</button>
+      <button type="button" class="action-btn" data-mk="clear">Desmarcar todas</button>` : '<small class="muted">Toque na ☆ de cada encomenda para marcar e agir em lote.</small>');
+}
 // Marca encomendas ativas do mesmo telefone no mesmo dia: "dup" = o telefone tem DUP_MIN_ORDERS ou mais encomendas nesse dia (mesmos produtos ou não).
 function orderFlags() {
   const groups = new Map(), flags = new Map();
@@ -235,6 +273,8 @@ function filteredOrders() {
     if (u.alert === 'sched' && !o.scheduledDate) return false;
     if (u.alert === 'dup' && !fl?.dup.length) return false;
     if (u.alert === 'multi' && (!fl || fl.dup.length)) return false;
+    if (u.mark === 'yes' && !markedIds.has(o.id)) return false;
+    if (u.mark === 'no' && markedIds.has(o.id)) return false;
     return true;
   });
 }
@@ -257,13 +297,15 @@ function orders(d) {
       ${tf('Hora até', `<select id="of-hto">${hourOpts(u.hTo, 'Qualquer', ':59')}</select>`)}
       ${tf('Qtd. mín.', `<input id="of-qmin" type="number" min="0" step="1" placeholder="0" value="${esc(u.qMin)}">`)}
       ${tf('Qtd. máx.', `<input id="of-qmax" type="number" min="0" step="1" placeholder="∞" value="${esc(u.qMax)}">`)}
-      ${tf('Alertas', `<select id="of-alert">${opt('all', 'Todas', u.alert)}${opt('any', 'Só marcadas', u.alert)}${opt('dup', 'Duplicadas', u.alert)}${opt('multi', 'Cliente com 2+ encomendas', u.alert)}${opt('sched', 'Com data marcada', u.alert)}</select>`)}
+      ${tf('Alertas', `<select id="of-alert">${opt('all', 'Todas', u.alert)}${opt('any', 'Com alerta (duplicadas / 2+)', u.alert)}${opt('dup', 'Duplicadas', u.alert)}${opt('multi', 'Cliente com 2+ encomendas', u.alert)}${opt('sched', 'Com data marcada', u.alert)}</select>`)}
+      ${tf('Marcadas', `<select id="of-mark">${opt('all', 'Todas', u.mark)}${opt('yes', '★ Só marcadas', u.mark)}${opt('no', 'Não marcadas', u.mark)}</select>`)}
       ${tf('Ordenar por', `<select id="of-sort">${opt('recent', 'Mais recentes', u.sort)}${opt('oldest', 'Mais antigas', u.sort)}${opt('hour', 'Hora do dia (cedo → tarde)', u.sort)}${opt('zone', 'Zona (A–Z)', u.sort)}${opt('qtyDesc', 'Quantidade (maior → menor)', u.sort)}${opt('qtyAsc', 'Quantidade (menor → maior)', u.sort)}${opt('total', 'Total (maior → menor)', u.sort)}</select>`)}
       ${tf('Agrupar por', `<select id="of-group">${opt('none', 'Sem agrupamento', u.group)}${opt('hour', 'Hora', u.group)}${opt('zone', 'Zona', u.group)}${opt('qty', 'Quantidade', u.group)}${opt('day', 'Dia', u.group)}</select>`)}
       <button type="button" class="btn btn-outline" id="of-clear">Limpar filtros</button>${dupRemovables().length ? `<button type="button" class="btn btn-danger" id="of-del-dups">Eliminar duplicadas (${dupRemovables().length})</button>` : ''}
       <span class="toolbar-spacer"></span><small class="muted" id="orders-count"></small>
     </div>
-    <div class="table-wrap"><table class="orders-table order-cards"><thead><tr><th>REFERÊNCIA</th><th>CLIENTE</th><th>LOCALIZAÇÃO</th><th>PRODUTO(S)</th><th>QTD.</th><th>ENTREGA</th><th>TOTAL</th><th>PAGAMENTO</th><th>OBSERVAÇÕES</th><th>HORA</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody id="orders-body"></tbody></table></div>
+    <div id="mark-bar" class="mark-bar"></div>
+    <div class="table-wrap"><table class="orders-table order-cards"><thead><tr><th>★</th><th>REFERÊNCIA</th><th>CLIENTE</th><th>LOCALIZAÇÃO</th><th>PRODUTO(S)</th><th>QTD.</th><th>ENTREGA</th><th>TOTAL</th><th>PAGAMENTO</th><th>OBSERVAÇÕES</th><th>HORA</th><th>ESTADO</th><th>AÇÕES</th></tr></thead><tbody id="orders-body"></tbody></table></div>
   </section>`;
 }
 
@@ -274,7 +316,8 @@ function orderRow(o) {
   const digits = String(o.customer?.phone || '').replace(/\D/g, '');
   const wa = digits ? 'https://wa.me/' + (digits.length === 9 ? '244' + digits : digits) : '';
   const phone = digits ? `<a href="tel:${esc(digits)}">${esc(o.customer.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '';
-  return `<tr class="${fl ? (fl.dup.length ? 'flagged-dup' : 'flagged-multi') : ''}"><td data-label="Referência"><div class="v"><strong>${esc(o.reference)}</strong>${flagBadge(fl)}${schedBadge(o)}</div></td><td data-label="Cliente"><div class="v">${esc(o.customer?.name || 'Desconhecido')}<small class="muted" style="display:block">${phone}</small></div></td><td data-label="Local" class="wrap-cell"><div class="v"><span class="zone-tag">${esc(orderZone(o))}</span>${prov ? `<small class="muted"> ${esc(prov)}</small>` : ''}<small class="muted" style="display:block;margin-top:4px">${o.referencePoint ? esc(o.referencePoint) : 'Sem ponto de referência'}</small></div></td><td data-label="Produtos"><div class="v">${(o.items || []).map(i => esc(i.product_name) + ' × ' + esc(i.quantity)).join('<br>')}</div></td><td data-label="Qtd." data-hide-m><div class="v"><span class="qty-pill">${orderQty(o)}</span></div></td><td data-label="Entrega" data-hide-m><div class="v">${o.deliveryFee != null ? money(o.deliveryFee) : '—'}</div></td><td data-label="Total"><div class="v"><strong>${money(o.total)}</strong></div></td><td data-label="Pagamento"><div class="v"><span class="status ${pay.cls}">${pay.label}</span>${pay.paid ? `<small class="muted" style="display:block;margin-top:3px">${money(pay.paid)}</small>` : ''}</div></td><td data-label="Notas" class="wrap-cell"><div class="v">${o.notes ? esc(o.notes) : '<span class="muted">—</span>'}</div></td><td data-label="Hora"><div class="v"><strong>${pad2(d.getHours())}:${pad2(d.getMinutes())}</strong><small class="muted" style="display:block">${d.toLocaleDateString('pt-AO')}</small></div></td><td data-label="Estado"><div class="v"><span class="status ${statusClass(o.status)}">${esc(o.status)}</span></div></td><td class="acts"><div class="v">${quickBtns(o)}${waPhone(o) ? `<a class="action-btn wa-btn" href="${esc(waLink(o, waMessage(o)))}" target="_blank" rel="noopener noreferrer" title="Mensagem pronta para o estado: ${esc(o.status)}">WhatsApp</a>` : ''}${dupRemovableIds.has(o.id) ? `<button class="action-btn danger" data-action="remove-dup" data-id="${o.id}" title="Cancelar esta duplicada e devolver o stock">Eliminar</button>` : ''}<button class="action-btn" data-action="order-detail" data-id="${o.id}">Detalhes</button></div></td></tr>`;
+  const isMk = markedIds.has(o.id);
+  return `<tr class="${[fl ? (fl.dup.length ? 'flagged-dup' : 'flagged-multi') : '', isMk ? 'marked' : ''].join(' ').trim()}"><td data-label="Marcar" class="mk-cell"><div class="v"><button type="button" class="mk-btn${isMk ? ' on' : ''}" data-mark="${esc(o.id)}" aria-pressed="${isMk}" title="${isMk ? 'Desmarcar' : 'Marcar'} encomenda">${isMk ? '★' : '☆'}</button></div></td><td data-label="Referência"><div class="v"><strong>${esc(o.reference)}</strong>${flagBadge(fl)}${schedBadge(o)}</div></td><td data-label="Cliente"><div class="v">${esc(o.customer?.name || 'Desconhecido')}<small class="muted" style="display:block">${phone}</small></div></td><td data-label="Local" class="wrap-cell"><div class="v"><span class="zone-tag">${esc(orderZone(o))}</span>${prov ? `<small class="muted"> ${esc(prov)}</small>` : ''}<small class="muted" style="display:block;margin-top:4px">${o.referencePoint ? esc(o.referencePoint) : 'Sem ponto de referência'}</small></div></td><td data-label="Produtos"><div class="v">${(o.items || []).map(i => esc(i.product_name) + ' × ' + esc(i.quantity)).join('<br>')}</div></td><td data-label="Qtd." data-hide-m><div class="v"><span class="qty-pill">${orderQty(o)}</span></div></td><td data-label="Entrega" data-hide-m><div class="v">${o.deliveryFee != null ? money(o.deliveryFee) : '—'}</div></td><td data-label="Total"><div class="v"><strong>${money(o.total)}</strong></div></td><td data-label="Pagamento"><div class="v"><span class="status ${pay.cls}">${pay.label}</span>${pay.paid ? `<small class="muted" style="display:block;margin-top:3px">${money(pay.paid)}</small>` : ''}</div></td><td data-label="Notas" class="wrap-cell"><div class="v">${o.notes ? esc(o.notes) : '<span class="muted">—</span>'}</div></td><td data-label="Hora"><div class="v"><strong>${pad2(d.getHours())}:${pad2(d.getMinutes())}</strong><small class="muted" style="display:block">${d.toLocaleDateString('pt-AO')}</small></div></td><td data-label="Estado"><div class="v"><span class="status ${statusClass(o.status)}">${esc(o.status)}</span></div></td><td class="acts"><div class="v">${quickBtns(o)}${waPhone(o) ? `<a class="action-btn wa-btn" href="${esc(waLink(o, waMessage(o)))}" target="_blank" rel="noopener noreferrer" title="Mensagem pronta para o estado: ${esc(o.status)}">WhatsApp</a>` : ''}${dupRemovableIds.has(o.id) ? `<button class="action-btn danger" data-action="remove-dup" data-id="${o.id}" title="Cancelar esta duplicada e devolver o stock">Eliminar</button>` : ''}<button class="action-btn" data-action="order-detail" data-id="${o.id}">Detalhes</button></div></td></tr>`;
 }
 
 function ordersStats(list) {
@@ -292,18 +335,20 @@ function ordersStats(list) {
 function refreshOrders() {
   const body = $('#orders-body'); if (!body) return;
   const list = filteredOrders().sort(orderSorters[orderUI.sort] || byRecent);
+  visibleOrderIds = list.map(o => o.id);
+  const mb = $('#mark-bar'); if (mb) mb.innerHTML = markBar();
   $('#orders-stats').innerHTML = ordersStats(list);
   $('#orders-count').textContent = `${list.length} de ${appState.orders.filter(o => o.status !== 'Cancelada').length} encomenda(s)` + (orderFlagMap.size ? ` · ${orderFlagMap.size} marcada(s)` : '');
   const g = orderGroupers[orderUI.group];
   let html;
-  if (!list.length) html = `<tr><td colspan="12" class="empty-state">${appState.orders.some(o => o.status !== 'Cancelada') ? 'Nenhuma encomenda corresponde aos filtros.' : 'Ainda não existem encomendas.'}</td></tr>`;
+  if (!list.length) html = `<tr><td colspan="13" class="empty-state">${appState.orders.some(o => o.status !== 'Cancelada') ? 'Nenhuma encomenda corresponde aos filtros.' : 'Ainda não existem encomendas.'}</td></tr>`;
   else if (!g) html = list.map(orderRow).join('');
   else {
     const groups = new Map();
     list.forEach(o => { const k = g.key(o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
     html = [...groups.keys()].sort(g.cmp).map(k => {
       const rows = groups.get(k), live = rows.filter(o => o.status !== 'Cancelada');
-      return `<tr class="group-row"><td colspan="12"><strong>${esc(g.label(k))}</strong><small>${rows.length} encomenda(s) · ${live.reduce((a, o) => a + orderQty(o), 0)} un. · ${money(live.reduce((a, o) => a + num(o.total), 0))}</small></td></tr>` + rows.map(orderRow).join('');
+      return `<tr class="group-row"><td colspan="13"><strong>${esc(g.label(k))}</strong><small>${rows.length} encomenda(s) · ${live.reduce((a, o) => a + orderQty(o), 0)} un. · ${money(live.reduce((a, o) => a + num(o.total), 0))}</small></td></tr>` + rows.map(orderRow).join('');
     }).join('');
   }
   body.innerHTML = html;
@@ -311,8 +356,21 @@ function refreshOrders() {
 }
 
 function bindOrderFilters() {
-  const map = { 'of-q': 'q', 'of-status': 'status', 'of-zone': 'zone', 'of-from': 'from', 'of-to': 'to', 'of-hfrom': 'hFrom', 'of-hto': 'hTo', 'of-qmin': 'qMin', 'of-qmax': 'qMax', 'of-sort': 'sort', 'of-group': 'group', 'of-alert': 'alert' };
+  const map = { 'of-q': 'q', 'of-status': 'status', 'of-zone': 'zone', 'of-from': 'from', 'of-to': 'to', 'of-hfrom': 'hFrom', 'of-hto': 'hTo', 'of-qmin': 'qMin', 'of-qmax': 'qMax', 'of-sort': 'sort', 'of-group': 'group', 'of-alert': 'alert', 'of-mark': 'mark' };
   Object.entries(map).forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('input', () => { orderUI[k] = el.value; refreshOrders(); }); });
+  const body = $('#orders-body');
+  body?.addEventListener('click', e => {
+    const b = e.target.closest('[data-mark]'); if (!b) return;
+    const id = b.dataset.mark; markedIds.has(id) ? markedIds.delete(id) : markedIds.add(id);
+    saveMarks(); refreshOrders();
+  });
+  $('#mark-bar')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-mk]'); if (!b) return;
+    const k = b.dataset.mk;
+    if (k === 'toggle-visible') { const all = visibleOrderIds.length && visibleOrderIds.every(id => markedIds.has(id)); visibleOrderIds.forEach(id => all ? markedIds.delete(id) : markedIds.add(id)); saveMarks(); return refreshOrders(); }
+    if (k === 'clear') { markedIds.clear(); saveMarks(); return refreshOrders(); }
+    bulkStatus(k, b);
+  });
   $('#of-del-dups')?.addEventListener('click', e => removeDuplicates(dupRemovables(), e.currentTarget));
   $('#of-clear')?.addEventListener('click', () => { Object.assign(orderUI, orderDefaults); render(); });
   refreshOrders();
